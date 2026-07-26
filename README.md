@@ -1,57 +1,112 @@
-## Lost in the Middle: How Language Models Use Long Contexts
+# Lost in the Middle: Long-Context Retrieval Experiment
 
-This repository contains code that is inspired by the research paper [Lost in the Middle: How Language Models Use Long Contexts](https://arxiv.org/abs/2307.03172) to investigate how well large language models perform when presented with long contexts. The goal is to investigate the effectiveness of various models and components when processing long contexts.
- 
-### Overview
+An experimental study of how question-answering systems behave as the relevant evidence moves through increasingly long input contexts.
 
-The code is provided as a Jupyter Notebook (`NLP task.ipynb`) and is designed to be executed on Google Colaboratory. It uses various libraries and models to carry out the task, including sentence embeddings, transformers, and retrievers.
+The project is inspired by the paper [Lost in the Middle: How Language Models Use Long Contexts](https://arxiv.org/abs/2307.03172). It focuses on a practical failure mode that remains important in production AI systems: providing more context does not guarantee that a model or QA pipeline will use the right evidence effectively.
 
-### Installation
+## Research questions
 
-Before running the code, ensure that you have the required packages installed. The following packages are used:
+The notebook investigates two core questions:
 
-- `farm-haystack`: A library for building and training large-scale QA pipelines.
-- `transformers`: A popular library for utilizing pre-trained transformer models.
-- `sentence-transformers`: A library for generating sentence embeddings using transformer models.
-- `langchain`: A library for loading documents from Wikipedia.
-- `wikipedia`: A Python wrapper for the Wikipedia API.
-- `seaborn` and `matplotlib`: Libraries for data visualization.
+1. How does answer accuracy change as the number of passages in the input increases?
+2. How does performance change when the passage containing the ground-truth answer appears at different positions in the context?
 
-You can install these packages using the following commands:
+These experiments help separate two related problems:
 
-```bash
-pip install farm-haystack
-pip install farm-haystack[faiss]
-pip install transformers
-pip install sentence-transformers
-pip install langchain
-pip install wikipedia
-pip install seaborn matplotlib
+- **Retrieval quality:** whether the relevant passage is available to the system.
+- **Context utilization:** whether the reader can identify and use that passage once it is embedded among distractors.
+
+## Experimental pipeline
+
+```text
+Wikipedia passages
+      ↓
+Document preparation
+      ↓
+Sentence-transformer embeddings
+      ↓
+FAISS document store
+      ↓
+Embedding retriever
+      ↓
+Extractive QA reader
+      ↓
+Accuracy by context size and evidence position
 ```
 
-### Model Choices
+## Components
 
-The code employs several models and components:
+- **Data source:** Wikipedia passages
+- **Embedding model:** `distilbert-base-nli-stsb-mean-tokens`
+- **Vector store:** FAISS through Haystack's `FAISSDocumentStore`
+- **Retriever:** Haystack `EmbeddingRetriever`
+- **Readers:**
+  - `deepset/roberta-base-squad2`
+  - `distilbert-base-cased-distilled-squad`
+- **Analysis:** accuracy curves and position-based comparisons
 
-- A SentenceTransformer model ("distilbert-base-nli-stsb-mean-tokens") for generating sentence embeddings.
-- A FAISSDocumentStore that uses the FAISS library for efficient vector similarity search.
-- A FARMReader model ("deepset/roberta-base-squad2") for extractive question answering.
-- An EmbeddingRetriever that uses the SentenceTransformer model for retrieving documents based on embeddings.
-- An ExtractiveQAPipeline that combines the retriever and reader for extractive question answering.
-- A pipeline for extractive question answering using the "distilbert-base-cased-distilled-squad" model.
+## Experiments
 
-### Evaluation
+### 1. Accuracy versus context size
 
-The notebook focuses on evaluating the accuracy of the QA pipeline under different conditions:
+The number of passages provided to the QA pipeline is varied while tracking answer accuracy. This tests whether additional distractor documents degrade performance even when the relevant evidence remains present.
 
-1. **Accuracy vs. Number of Documents in Input Context**: The code evaluates how the accuracy of the QA pipeline changes with different numbers of documents (passages) in the input context. It retrieves passages from Wikipedia, varying the number of passages, and evaluates the QA pipeline's accuracy.
+### 2. Accuracy versus evidence position
 
-2. **Accuracy vs. Position of GT (Ground Truth) in Input Context**: The code examines how the accuracy of the QA pipeline is affected by the position of the ground truth answer within the input context. It retrieves passages, inserts the ground truth answer at different positions, and evaluates the accuracy.
+The ground-truth passage is inserted at different positions in the context. This tests whether systems exhibit positional bias, such as favoring information near the beginning or end of the input while underusing evidence in the middle.
 
-### Running the Code
+## Why this matters
 
-To run the code, follow these steps:
+Long-context degradation is not only a benchmark concern. It directly affects production systems that assemble large prompts from retrieved documents, conversation history, account activity, tool outputs, or persistent memory.
 
-1. Make sure you have installed the required packages as mentioned above.
-2. Load the provided Jupyter Notebook (`NLP task.ipynb`) in a Jupyter environment, preferably on Google Colaboratory.
-3. Execute the cells in the notebook one by one to observe the evaluation results and visualizations.
+A system may fail even when retrieval recall is high because:
+
+- the context contains too many distractors;
+- relevant evidence is placed in a weak position;
+- the reader overweights early or recent information;
+- the context is insufficiently structured or ranked.
+
+This distinction matters when diagnosing RAG and agentic systems: improving retrieval alone may not solve failures caused by poor context utilization.
+
+## Repository contents
+
+- `NLP task.ipynb` — experiment setup, retrieval pipeline, evaluation, and visualizations
+
+## Running the notebook
+
+The notebook was designed for Google Colab or a local Jupyter environment.
+
+Install the main dependencies:
+
+```bash
+pip install "farm-haystack[faiss]" transformers sentence-transformers langchain wikipedia matplotlib seaborn
+```
+
+Then open and execute:
+
+```text
+NLP task.ipynb
+```
+
+> The repository reflects the library versions used when the experiment was created. Some Haystack and LangChain APIs may require adaptation when running with current releases.
+
+## Limitations
+
+- The pipeline uses extractive QA readers rather than modern generative LLMs.
+- The evaluation is intentionally narrow and focuses primarily on answer accuracy.
+- The dataset is assembled from Wikipedia rather than a fixed benchmark suite.
+- Model and framework versions are not fully pinned.
+- The experiment does not isolate every source of degradation, such as retrieval ranking, token truncation, or prompt formatting.
+
+## Natural extensions
+
+- Re-run the experiment with current long-context LLMs.
+- Compare full-context prompting with retrieve-then-read pipelines.
+- Add exact-match, F1, retrieval recall, and evidence-use metrics.
+- Test reranking, contextual compression, and structured context assembly.
+- Compare primacy, recency, and middle-position effects across model families.
+- Evaluate whether evidence citations accurately correspond to the passages used.
+
+## Reference
+
+Liu et al., [Lost in the Middle: How Language Models Use Long Contexts](https://arxiv.org/abs/2307.03172).
